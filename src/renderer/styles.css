@@ -94,3 +94,5 @@ label small { color:var(--muted); font-weight:400; }
 .alerts-toolbar .sound { display:flex; align-items:center; gap:6px; font-size:14px; color:var(--muted); }
 .alerts-toolbar input[type="range"] { width:120px; margin:0; }
 .hidden { display:none !important; }
+.credits { text-align:center; color:var(--muted); font-size:12px; padding:18px 12px 22px; }
+.credits strong { color:var(--text); font-weight:600; }
