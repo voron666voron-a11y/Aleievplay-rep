@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AleievPlay Multichat</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="dark">
+<header class="topbar">
+  <div class="brand"><span class="logo">A</span><div><strong>AleievPlay Multichat</strong><small>мультичат • алерты • оверлей</small></div></div>
+  <div class="stream-stats" id="stream-stats" title="Время эфира • сообщений в чате">
+    <span>⏱ <b id="stat-time">00:00</b></span><span>💬 <b id="stat-msgs">0</b></span>
+  </div>
+  <div class="viewers" id="viewers">
+    <span class="viewer" title="Twitch">Twitch <b id="v-twitch">—</b></span>
+    <span class="viewer" title="TikTok">TikTok <b id="v-tiktok">—</b></span>
+    <span class="viewer" title="YouTube — обычный эфир">YouTube <b id="v-youtube">—</b></span>
+    <span class="viewer" title="YouTube — вертикальный эфир / Shorts">Shorts <b id="v-youtube-v">—</b></span>
+  </div>
+  <div class="top-actions">
+    <button id="btn-connect" class="btn primary">Подключиться</button>
+    <button id="btn-reader" class="btn">Окно чтения</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="chat" class="active">Чат</button>
+  <button data-tab="alerts">Алерты</button>
+  <button data-tab="poll">Голосование и рулетка</button>
+  <button data-tab="overlay">Оверлей</button>
+  <button data-tab="phone">Телефон</button>
+  <button data-tab="settings">Настройки</button>
+</nav>
+
+<main>
+  <!-- ЧАТ -->
+  <section id="tab-chat" class="tab active">
+    <div class="chat-layout">
+      <div class="chat-main">
+        <div class="chat-toolbar">
+          <div class="filters" id="filters">
+            <label><input type="checkbox" data-platform="twitch" checked> Twitch</label>
+            <label><input type="checkbox" data-platform="tiktok" checked> TikTok</label>
+            <label><input type="checkbox" data-platform="youtube" checked> YouTube</label>
+            <label><input type="checkbox" data-platform="youtubeVertical" checked> Shorts</label>
+            <label class="sep"><input type="checkbox" id="filter-spam"> Скрывать спам</label>
+          </div>
+          <div class="chat-tools">
+            <button id="btn-moment" class="btn small" title="Отметить лучший момент стрима — для клипов потом">⭐ Момент</button>
+            <button id="btn-clear-chat" class="btn small">Очистить</button>
+          </div>
+        </div>
+        <div id="status-line" class="status-line">Не подключено. Открой «Настройки», введи ники/каналы и нажми «Подключиться».</div>
+        <div id="pinned-bar" class="pinned-bar hidden"></div>
+        <div id="chat" class="chat"></div>
+      </div>
+      <aside class="chat-side">
+        <div class="card">
+          <h2>Цель стрима</h2>
+          <div id="goal-box"><p class="hint">Цель не задана — задай её в «Настройках».</p></div>
+        </div>
+        <div class="card">
+          <h2>Очередь на игру</h2>
+          <p class="hint">Зрители встают в очередь командой <code>!игра</code> в любом чате. Для коопа вроде R.E.P.O.</p>
+          <div class="row"><input id="queue-add" placeholder="Имя зрителя…"><button id="btn-queue-add" class="btn small">В очередь</button></div>
+          <div id="queue-list" class="queue-list"></div>
+          <button id="btn-queue-next" class="btn small">Следующий →</button>
+        </div>
+        <div class="card">
+          <h2>Моменты стрима</h2>
+          <p class="hint">Кнопка «⭐ Момент» отмечает время — потом легко нарезать клипы.</p>
+          <div id="moments-list" class="moments-list"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- АЛЕРТЫ -->
+  <section id="tab-alerts" class="tab">
+    <p class="hint">Алерты со всех площадок в одной ленте. Каждый алерт дублируется в чат и на оверлей.</p>
+    <div class="alerts-toolbar">
+      <button id="btn-test-alert" class="btn small">Тест алерта: новый фолловер</button>
+      <button id="btn-clear-alerts" class="btn small">Очистить алерты</button>
+      <label class="sound">Громкость <input type="range" id="alert-volume" min="0" max="100" value="70"></label>
+      <label class="sound"><input type="checkbox" id="alert-sound" checked> Звук алерта</label>
+      <label class="sound"><input type="checkbox" id="alert-tts"> Озвучивать алерты (TTS)</label>
+    </div>
+    <p class="hint">Награды для зрителей: зритель пишет в любом чате <code>!награда выбрать игру</code> — и это падает в ленту алертов, как награда за баллы. Идея — из PixelyChat.</p>
+    <div id="alerts" class="alerts"></div>
+  </section>
+
+  <!-- ГОЛОСОВАНИЕ И РУЛЕТКА -->
+  <section id="tab-poll" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Голосование</h2>
+        <p class="hint">Зрители голосуют в чате командами <code>!1</code>, <code>!2</code>… — с любой площадки.</p>
+        <input id="poll-q" placeholder="Вопрос: во что играем дальше?">
+        <div id="poll-options">
+          <input class="poll-opt" placeholder="Вариант 1 — R.E.P.O.">
+          <input class="poll-opt" placeholder="Вариант 2 — Deadlock">
+          <input class="poll-opt" placeholder="Вариант 3 — Phasmophobia">
+        </div>
+        <div class="row">
+          <button id="btn-poll-start" class="btn primary">Запустить голосование</button>
+          <button id="btn-poll-stop" class="btn">Завершить</button>
+        </div>
+        <div id="poll-live" class="poll-live"></div>
+      </div>
+      <div class="card">
+        <h2>Рулетка</h2>
+        <p class="hint">Случайный выбор: игра, зритель, задание. Добавь варианты вручную или всех, кто писал в чат.</p>
+        <div class="row"><input id="roulette-add" placeholder="Добавить вариант…"><button id="btn-roulette-add" class="btn small">Добавить</button></div>
+        <div class="row">
+          <button id="btn-roulette-chatters" class="btn small">Взять всех из чата</button>
+          <button id="btn-roulette-clear" class="btn small">Очистить</button>
+        </div>
+        <div id="roulette-list" class="roulette-list"></div>
+        <button id="btn-roulette-spin" class="btn primary big">Крутить рулетку</button>
+        <div id="roulette-result" class="roulette-result"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ОВЕРЛЕЙ -->
+  <section id="tab-overlay" class="tab">
+    <p class="hint"><b>Один оверлей на всё:</b> чат + алерты + голосование + рулетка + цель стрима. В OBS добавляется один раз как Browser Source. Раскладка для горизонтали (1920×1080) и вертикали (1080×1920) настраивается отдельно — перетаскивай блоки и тяни за угол.</p>
+    <div class="overlay-controls">
+      <div class="seg" id="orientation-seg">
+        <button data-orientation="horizontal" class="active">Горизонталь 1920×1080</button>
+        <button data-orientation="vertical">Вертикаль 1080×1920</button>
+      </div>
+      <button id="btn-copy-overlay" class="btn primary">Скопировать ссылку оверлея</button>
+      <button id="btn-overlay-reset" class="btn small">Сбросить раскладку</button>
+      <code id="overlay-url" class="overlay-url"></code>
+    </div>
+    <div id="overlay-preview" class="overlay-preview horizontal">
+      <div class="ov-block" data-block="chat"><span class="ov-label">Чат</span><div class="ov-resize"></div></div>
+      <div class="ov-block" data-block="alerts"><span class="ov-label">Алерты</span><div class="ov-resize"></div></div>
+      <div class="ov-block" data-block="poll"><span class="ov-label">Голосование</span><div class="ov-resize"></div></div>
+      <div class="ov-block" data-block="roulette"><span class="ov-label">Рулетка</span><div class="ov-resize"></div></div>
+      <div class="ov-block" data-block="goal"><span class="ov-label">Цель стрима</span><div class="ov-resize"></div></div>
+    </div>
+    <h3>Камера телефона в OBS</h3>
+    <p class="hint">Ссылка просмотра камеры — отдельный Browser Source. Видео без кнопок, фон чёрный или прозрачный (<code>?bg=transparent</code>).</p>
+    <div class="overlay-controls">
+      <button id="btn-copy-camviewer" class="btn">Скопировать ссылку камеры для OBS</button>
+      <code id="camviewer-url" class="overlay-url"></code>
+    </div>
+    <ol class="steps">
+      <li>В OBS: Sources → + → Browser → вставь ссылку оверлея.</li>
+      <li>Ширина/высота: для горизонтали 1920×1080, для вертикали 1080×1920.</li>
+      <li>Для вертикального эфира добавь второй Browser Source с вертикальной ссылкой — раскладка там своя.</li>
+    </ol>
+  </section>
+
+  <!-- ТЕЛЕФОН -->
+  <section id="tab-phone" class="tab">
+    <p class="hint">Телефон открывает приложение из браузера — ничего устанавливать не нужно. Главное: телефон и ПК в одной Wi-Fi сети, и приложение на ПК запущено.</p>
+    <div class="grid2">
+      <div class="card">
+        <h2>Подключение телефона</h2>
+        <p>Код комнаты: <b id="phone-code" class="phone-code">…</b></p>
+        <p class="hint">Код новый при каждом запуске. Введи его на странице камеры телефона.</p>
+        <p>IP ПК в сети: <b id="phone-lan">…</b></p>
+        <p class="hint" id="phone-lan-warn"></p>
+        <label>Страница управления (чат, зрители, голосование, рулетка)</label>
+        <div class="row"><input id="phone-url" readonly><button id="btn-copy-phone" class="btn small">Копировать</button></div>
+        <label>Камера телефона</label>
+        <div class="row"><input id="cam-url" readonly><button id="btn-copy-cam" class="btn small">Копировать</button></div>
+        <p>Статус камеры: <b id="cam-status">не подключена</b></p>
+        <button id="btn-refresh-phone" class="btn small">Обновить IP и код</button>
+      </div>
+      <div class="card qr-card">
+        <h2>QR-код для телефона</h2>
+        <img id="phone-qr" alt="QR-код для открытия страницы телефона" class="qr">
+        <p class="hint">Наведи камеру телефона на код — откроется страница управления. Оттуда же — кнопка камеры.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- НАСТРОЙКИ -->
+  <section id="tab-settings" class="tab">
+    <div class="grid2">
+      <div class="card">
+        <h2>Платформы</h2>
+        <label>Twitch — канал (ник без @)<input id="set-twitch" placeholder="aleievplay"></label>
+        <label>TikTok — ник (без @)<input id="set-tiktok" placeholder="aleievplay"></label>
+        <label>YouTube API key <small>(нужен только для чата YouTube — см. README)</small><input id="set-yt-key" type="password" placeholder="AIza…"></label>
+        <label>YouTube — ID обычного эфира <small>(videoId из ссылки на стрим)</small><input id="set-yt-video" placeholder="dQw4w9WgXcQ"></label>
+        <label>YouTube Shorts — ID вертикального эфира<input id="set-ytv-video" placeholder="ID вертикального стрима"></label>
+        <button id="btn-save-settings" class="btn primary">Сохранить настройки</button>
+        <p class="hint" id="settings-saved"></p>
+      </div>
+      <div class="card">
+        <h2>Оформление</h2>
+        <label>Тема
+          <select id="set-theme">
+            <option value="dark">Тёмная</option>
+            <option value="light">Светлая</option>
+            <option value="transparent">Прозрачная (для оверлея)</option>
+          </select>
+        </label>
+        <label>Размер шрифта: <b id="font-size-val">16px</b><input id="set-font-size" type="range" min="13" max="24" value="16"></label>
+        <label>Цвет ника Twitch<input id="set-color-twitch" type="color" value="#8a7cff"></label>
+        <label>Цвет ника TikTok<input id="set-color-tiktok" type="color" value="#e8eaf0"></label>
+        <label>Цвет ника YouTube<input id="set-color-youtube" type="color" value="#e8eaf0"></label>
+        <label><input type="checkbox" id="set-badges" checked> Показывать значки платформ</label>
+        <label><input type="checkbox" id="set-timestamps"> Показывать время сообщений</label>
+      </div>
+      <div class="card">
+        <h2>Цель стрима</h2>
+        <label>Что считаем
+          <select id="set-goal-kind">
+            <option value="followers">Фолловеры за стрим</option>
+            <option value="subs">Подписки за стрим</option>
+            <option value="donations">Донаты за стрим (события, без сумм)</option>
+          </select>
+        </label>
+        <label>Цель — число<input id="set-goal-target" type="number" min="1" placeholder="например, 10"></label>
+        <label>Уже есть на старте<input id="set-goal-start" type="number" min="0" value="0"></label>
+        <button id="btn-save-goal" class="btn">Сохранить цель</button>
+        <button id="btn-reset-goal" class="btn small">Сбросить счётчик цели</button>
+      </div>
+      <div class="card">
+        <h2>Команды чата</h2>
+        <p class="hint">Когда зритель пишет команду в любом чате, приложение показывает автоответ в чате — прочитай его вслух или скопируй. Отправка ответов в чат от твоего имени требует отдельного подключения аккаунта (пока не сделано).</p>
+        <label>!соцсети<input id="cmd-socials" placeholder="Ответ на !соцсети"></label>
+        <label>!дискорд<input id="cmd-discord" placeholder="Ответ на !дискорд"></label>
+        <label>!донат<input id="cmd-donate" placeholder="Ответ на !донат"></label>
+        <label>Свои команды <small>(по одной на строку: !команда=ответ)</small><textarea id="cmd-custom" rows="3" placeholder="!правила=Без спойлеров и оскорблений."></textarea></label>
+        <button id="btn-save-commands" class="btn">Сохранить команды</button>
+      </div>
+      <div class="card">
+        <h2>Модерация и приветствия</h2>
+        <p class="hint">Модерация здесь — локальная: сообщение удаляется из этого чата и оверлея, таймаут скрывает сообщения человека на 10 минут. Настоящий бан на площадке требует подключения твоего аккаунта — этого в версии 0.2.0 нет.</p>
+        <label><input type="checkbox" id="set-spam-filter" checked> Фильтр спама (повторы, капс, флуд)</label>
+        <label><input type="checkbox" id="set-welcome" checked> Приветствовать новых зрителей в чате</label>
+        <label>Модераторы <small>(ники через запятую — их сообщения подсвечиваются)</small><input id="set-mods" placeholder="ник1, ник2"></label>
+        <button id="btn-save-mod" class="btn">Сохранить модерацию</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

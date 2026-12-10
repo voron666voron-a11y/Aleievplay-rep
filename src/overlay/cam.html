@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Камера телефона — AleievPlay</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0d12; color: #e8eaf0; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; padding: 12px 12px 40px; }
+  h1 { font-size: 18px; margin: 4px 0 2px; }
+  .sub { color: #9aa3b2; font-size: 13px; margin-bottom: 10px; }
+  #preview { width: 100%; aspect-ratio: 9/16; max-height: 52vh; object-fit: cover; background: #000; border-radius: 12px; border: 1px solid #262b36; }
+  #preview.mirror { transform: scaleX(-1); }
+  .row { display: flex; gap: 8px; margin: 8px 0; }
+  .row .btn { flex: 1; }
+  .btn { background: #8a7cff; color: #fff; border: 0; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .btn.ghost { background: #1e222c; color: #e8eaf0; border: 1px solid #262b36; font-weight: 600; }
+  .btn.danger { background: #3a1d24; color: #ffb3c0; border: 1px solid #5c2a33; }
+  .btn:disabled { opacity: .45; }
+  .card { background: #171a21; border: 1px solid #262b36; border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; }
+  label { display: block; font-size: 13px; color: #9aa3b2; margin: 8px 0 2px; }
+  select, input[type="text"] { width: 100%; background: #0f1115; color: #e8eaf0; border: 1px solid #262b36; border-radius: 9px; padding: 10px; font-size: 15px; }
+  input[type="range"] { width: 100%; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1; background: #1e222c; color: #e8eaf0; border: 1px solid #262b36; border-radius: 9px; padding: 10px; font-size: 14px; cursor: pointer; }
+  .seg button.active { background: #8a7cff; border-color: #8a7cff; color: #fff; font-weight: 700; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #1c2029; font-size: 15px; }
+  .toggle:last-child { border-bottom: 0; }
+  .toggle input { width: 22px; height: 22px; }
+  #status { font-size: 13px; color: #9aa3b2; margin: 8px 0; }
+  #status.ok { color: #8fd6a0; } #status.err { color: #ff9aa8; }
+  .hint { color: #9aa3b2; font-size: 12px; }
+  .unsupported { color: #c9a24b; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>🎥 Камера телефона</h1>
+<div class="sub">Как в DroidCam: камера телефона становится камерой для стрима. Видео идёт по WebRTC прямо на ПК в той же Wi-Fi сети.</div>
+<div id="status">Нажми «Включить камеру» и разреши доступ к камере и микрофону.</div>
+
+<video id="preview" autoplay playsinline muted></video>
+
+<div class="row">
+  <button class="btn" id="btn-start">Включить камеру</button>
+  <button class="btn danger" id="btn-stop" disabled>Выключить</button>
+</div>
+<div class="row">
+  <button class="btn" id="btn-stream" disabled>▶ Начать трансляцию на ПК</button>
+  <button class="btn ghost" id="btn-unstream" disabled>■ Стоп</button>
+</div>
+
+<div class="card">
+  <h2>Код комнаты</h2>
+  <input type="text" id="room-code" inputmode="numeric" placeholder="4 цифры — как в приложении на ПК" maxlength="4">
+  <p class="hint">Код показывается в приложении на ПК на вкладке «Телефон». Телефон и ПК должны быть в одной Wi-Fi сети.</p>
+</div>
+
+<div class="card">
+  <h2>Камера и микрофон</h2>
+  <label>Камера</label>
+  <select id="sel-camera"><option value="">— сначала включи камеру —</option></select>
+  <div class="seg" style="margin-top:8px">
+    <button id="btn-front" class="active">🤳 Фронтальная</button>
+    <button id="btn-rear">📷 Задняя</button>
+  </div>
+  <label>Микрофон</label>
+  <select id="sel-mic"><option value="">— сначала включи камеру —</option></select>
+</div>
+
+<div class="card">
+  <h2>Настройки картинки — как в DroidCam</h2>
+  <label>Разрешение</label>
+  <select id="sel-res">
+    <option value="640x480">480p — 640×480 (экономия трафика)</option>
+    <option value="1280x720" selected>720p — 1280×720 (обычно хватает)</option>
+    <option value="1920x1080">1080p — 1920×1080 (максимум)</option>
+  </select>
+  <label>Кадры в секунду</label>
+  <select id="sel-fps">
+    <option value="15">15 fps</option>
+    <option value="24">24 fps</option>
+    <option value="30" selected>30 fps</option>
+    <option value="60">60 fps</option>
+  </select>
+  <label>Зум: <b id="zoom-val">1.0×</b> <span id="zoom-unsupported" class="unsupported"></span></label>
+  <input type="range" id="rng-zoom" min="1" max="4" step="0.1" value="1">
+  <label>Фокус <span id="focus-unsupported" class="unsupported"></span></label>
+  <select id="sel-focus">
+    <option value="continuous">Авто (непрерывный)</option>
+    <option value="auto">Авто (одноразовый)</option>
+    <option value="manual">Ручной</option>
+  </select>
+  <label>Экспозиция <span id="exp-unsupported" class="unsupported"></span></label>
+  <select id="sel-exposure">
+    <option value="continuous">Авто</option>
+    <option value="manual">Ручная</option>
+  </select>
+  <label>Баланс белого <span id="wb-unsupported" class="unsupported"></span></label>
+  <select id="sel-wb">
+    <option value="continuous">Авто</option>
+    <option value="manual">Ручной</option>
+    <option value="cloudy">Облачно</option>
+    <option value="daylight">Дневной свет</option>
+    <option value="fluorescent">Лампы</option>
+    <option value="incandescent">Тёплый свет</option>
+  </select>
+  <div class="toggle"><span>🔦 Фонарик (вспышка) <span id="torch-unsupported" class="unsupported"></span></span><input type="checkbox" id="chk-torch"></div>
+  <div class="toggle"><span>🪞 Зеркалить фронтальную камеру</span><input type="checkbox" id="chk-mirror" checked></div>
+  <div class="toggle"><span>🎙 Микрофон включён</span><input type="checkbox" id="chk-mic" checked></div>
+</div>
+
+<p class="hint" style="margin-top:12px">Если браузер не даёт доступ к камере по http-ссылке в локальной сети — открой страницу в Chrome на Android (обычно разрешает в домашней сети) или включи в браузере доступ к камере для этого адреса. Видео никуда не уходит в интернет — только на твой ПК.</p>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  $('room-code').value = params.get('code') || '';
+  const statusEl = $('status');
+  function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls || ''; }
+
+  let stream = null, pc = null, ws = null, facing = 'user';
+  let videoDeviceId = null, audioDeviceId = null, polling = null;
+
+  function constraints() {
+    const res = $('sel-res').value.split('x');
+    const c = {
+      video: {
+        width: { ideal: parseInt(res[0], 10) },
+        height: { ideal: parseInt(res[1], 10) },
+        frameRate: { ideal: parseInt($('sel-fps').value, 10) },
+        facingMode: facing,
+      },
+      audio: { echoCancellation: true, noiseSuppression: true },
+    };
+    if (videoDeviceId) c.video.deviceId = { exact: videoDeviceId };
+    if (audioDeviceId) c.audio.deviceId = { exact: audioDeviceId };
+    return c;
+  }
+
+  async function listDevices() {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === 'videoinput');
+      const mics = devices.filter((d) => d.kind === 'audioinput');
+      const camSel = $('sel-camera'), micSel = $('sel-mic');
+      camSel.innerHTML = cams.map((d, i) => `<option value="${d.deviceId}">${d.label || 'Камера ' + (i + 1)}</option>`).join('') || '<option value="">камер не найдено</option>';
+      micSel.innerHTML = mics.map((d, i) => `<option value="${d.deviceId}">${d.label || 'Микрофон ' + (i + 1)}</option>`).join('') || '<option value="">микрофонов не найдено</option>';
+      if (videoDeviceId) camSel.value = videoDeviceId;
+      if (audioDeviceId) micSel.value = audioDeviceId;
+      // Подсветка фронтальной/задней по подписи устройства
+      if (!videoDeviceId && cams.length) {
+        const front = cams.find((d) => /front|фронт|selfie|user/i.test(d.label || ''));
+        const back = cams.find((d) => /back|rear|задн|environment/i.test(d.label || ''));
+        if (facing === 'user' && front) camSel.value = front.deviceId;
+        if (facing === 'environment' && back) camSel.value = back.deviceId;
+      }
+      updateCapabilities();
+    } catch (e) { setStatus('Не удалось перечислить устройства: ' + e.message, 'err'); }
+  }
+
+  function updateCapabilities() {
+    if (!stream) return;
+    const track = stream.getVideoTracks()[0];
+    if (!track) return;
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    const settings = track.getSettings ? track.getSettings() : {};
+    // Зум
+    if (caps.zoom) {
+      $('rng-zoom').min = caps.zoom.min; $('rng-zoom').max = caps.zoom.max; $('rng-zoom').step = caps.zoom.step || 0.1;
+      $('rng-zoom').value = settings.zoom || 1;
+      $('zoom-val').textContent = (settings.zoom || 1).toFixed(1) + '×';
+      $('zoom-unsupported').textContent = '';
+    } else { $('zoom-unsupported').textContent = '— этот телефон не поддерживает зум'; }
+    // Фокус / экспозиция / баланс белого / фонарик — показываем только то, что есть
+    const mark = (id, ok, label) => { $(id).textContent = ok ? '' : '— не поддерживается'; };
+    mark('focus-unsupported', !!(caps.focusMode && caps.focusMode.length), 'фокус');
+    mark('exp-unsupported', !!(caps.exposureMode && caps.exposureMode.length), 'экспозиция');
+    mark('wb-unsupported', !!(caps.whiteBalanceMode && caps.whiteBalanceMode.length), 'баланс белого');
+    mark('torch-unsupported', !!caps.torch, 'фонарик');
+    $('sel-focus').value = settings.focusMode || 'continuous';
+  }
+
+  async function applyVideoSettings() {
+    if (!stream) return;
+    const track = stream.getVideoTracks()[0];
+    if (!track || !track.applyConstraints) return;
+    const c = {};
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom) c.zoom = parseFloat($('rng-zoom').value);
+    if (caps.focusMode && caps.focusMode.includes($('sel-focus').value)) c.focusMode = $('sel-focus').value;
+    if (caps.exposureMode && caps.exposureMode.includes($('sel-exposure').value)) c.exposureMode = $('sel-exposure').value;
+    if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes($('sel-wb').value)) c.whiteBalanceMode = $('sel-wb').value;
+    if (caps.torch) c.torch = $('chk-torch').checked;
+    const res = $('sel-res').value.split('x');
+    c.width = parseInt(res[0], 10); c.height = parseInt(res[1], 10);
+    c.frameRate = parseInt($('sel-fps').value, 10);
+    try { await track.applyConstraints(c); updateCapabilities(); } catch (e) { setStatus('Настройка не применилась: ' + e.message, 'err'); }
+    const audio = stream.getAudioTracks()[0];
+    if (audio) audio.enabled = $('chk-mic').checked;
+  }
+
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Этот браузер не даёт доступ к камере. Открой страницу в Chrome/Safari на телефоне.', 'err'); return;
+    }
+    try {
+      setStatus('Запрашиваю камеру… разреши доступ в браузере.');
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia(constraints());
+      $('preview').srcObject = stream;
+      $('preview').classList.toggle('mirror', $('chk-mirror').checked && facing === 'user');
+      await listDevices();
+      setStatus('Камера включена. Нажми «Начать трансляцию на ПК».', 'ok');
+      $('btn-start').disabled = true; $('btn-stop').disabled = false; $('btn-stream').disabled = false;
+    } catch (e) {
+      setStatus('Камера не включилась: ' + (e.name === 'NotAllowedError' ? 'доступ запрещён — разреши камеру в настройках браузера для этого сайта' : e.message), 'err');
+    }
+  }
+  function stopCamera() {
+    stopStream();
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+    $('preview').srcObject = null;
+    setStatus('Камера выключена.');
+    $('btn-start').disabled = false; $('btn-stop').disabled = true; $('btn-stream').disabled = true;
+  }
+
+  // --- WebRTC: телефон → ПК, сигнализация через WebSocket приложения ---
+  function wsUrl() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return proto + '//' + location.host + '/ws?role=phone&code=' + encodeURIComponent($('room-code').value.trim());
+  }
+  function startStream() {
+    const code = $('room-code').value.trim();
+    if (!/^\d{4}$/.test(code)) { alert('Введи код комнаты из 4 цифр — он на вкладке «Телефон» в приложении на ПК.'); return; }
+    if (!stream) { alert('Сначала включи камеру.'); return; }
+    try {
+      pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+      pc.onicecandidate = (e) => { if (e.candidate && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ice', candidate: e.candidate })); };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') setStatus('● Трансляция идёт на ПК — камера доступна в OBS.', 'ok');
+        else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') setStatus('Связь с ПК потеряна. Проверь Wi-Fi и код комнаты.', 'err');
+      };
+      ws = new WebSocket(wsUrl());
+      ws.onopen = async () => {
+        setStatus('Подключаюсь к ПК…');
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        ws.send(JSON.stringify({ type: 'offer', sdp: pc.localDescription }));
+      };
+      ws.onmessage = async (ev) => {
+        let msg; try { msg = JSON.parse(ev.data); } catch (_) { return; }
+        if (msg.type === 'answer' && msg.sdp) { await pc.setRemoteDescription(msg.sdp); }
+        if (msg.type === 'ice' && msg.candidate) { try { await pc.addIceCandidate(msg.candidate); } catch (_) {} }
+        if (msg.type === 'hello') setStatus('Сигнализация подключена. Жду страницу просмотра на ПК…');
+      };
+      ws.onerror = () => setStatus('Не могу подключиться к ПК по WebSocket — проверь Wi-Fi и что приложение запущено.', 'err');
+      ws.onclose = (e) => { if (e.code === 4401) setStatus('Неверный код комнаты. Сверь 4 цифры с приложением на ПК.', 'err'); };
+      $('btn-stream').disabled = true; $('btn-unstream').disabled = false;
+    } catch (e) { setStatus('Не удалось начать трансляцию: ' + e.message, 'err'); }
+  }
+  function stopStream() {
+    if (pc) { try { pc.close(); } catch (_) {} pc = null; }
+    if (ws) { try { ws.send(JSON.stringify({ type: 'bye' })); ws.close(); } catch (_) {} ws = null; }
+    $('btn-stream').disabled = !stream; $('btn-unstream').disabled = true;
+    if (stream) setStatus('Трансляция остановлена. Камера включена.', '');
+  }
+
+  $('btn-start').addEventListener('click', startCamera);
+  $('btn-stop').addEventListener('click', stopCamera);
+  $('btn-stream').addEventListener('click', startStream);
+  $('btn-unstream').addEventListener('click', stopStream);
+  $('btn-front').addEventListener('click', async () => { facing = 'user'; $('btn-front').classList.add('active'); $('btn-rear').classList.remove('active'); videoDeviceId = null; if (stream) await startCamera(); });
+  $('btn-rear').addEventListener('click', async () => { facing = 'environment'; $('btn-rear').classList.add('active'); $('btn-front').classList.remove('active'); videoDeviceId = null; if (stream) await startCamera(); });
+  $('sel-camera').addEventListener('change', async (e) => { videoDeviceId = e.target.value || null; if (stream) await startCamera(); });
+  $('sel-mic').addEventListener('change', async (e) => { audioDeviceId = e.target.value || null; if (stream) await startCamera(); });
+  $('sel-res').addEventListener('change', applyVideoSettings);
+  $('sel-fps').addEventListener('change', applyVideoSettings);
+  $('sel-focus').addEventListener('change', applyVideoSettings);
+  $('sel-exposure').addEventListener('change', applyVideoSettings);
+  $('sel-wb').addEventListener('change', applyVideoSettings);
+  $('rng-zoom').addEventListener('input', () => { $('zoom-val').textContent = parseFloat($('rng-zoom').value).toFixed(1) + '×'; applyVideoSettings(); });
+  $('chk-torch').addEventListener('change', applyVideoSettings);
+  $('chk-mic').addEventListener('change', () => { const a = stream && stream.getAudioTracks()[0]; if (a) a.enabled = $('chk-mic').checked; });
+  $('chk-mirror').addEventListener('change', (e) => { $('preview').classList.toggle('mirror', e.target.checked && facing === 'user'); });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => { if (stream) listDevices(); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Телефон — AleievPlay Multichat</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f1115; color: #e8eaf0; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; padding: 12px 12px 40px; }
+  h1 { font-size: 19px; margin: 4px 0 2px; }
+  .sub { color: #9aa3b2; font-size: 13px; margin-bottom: 12px; }
+  .counts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .counts span { background: #171a21; border: 1px solid #262b36; border-radius: 999px; padding: 5px 11px; font-size: 13px; color: #9aa3b2; }
+  .counts b { color: #fff; }
+  .card { background: #171a21; border: 1px solid #262b36; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 16px; margin: 0 0 8px; }
+  .btn { display: block; width: 100%; background: #a970ff; color: #fff; border: 0; border-radius: 10px; padding: 13px; font-size: 16px; font-weight: 700; margin: 6px 0; cursor: pointer; text-align: center; text-decoration: none; }
+  .btn.ghost { background: #1e222c; color: #e8eaf0; border: 1px solid #262b36; font-weight: 600; }
+  .btn.danger { background: #3a1d24; color: #ffb3c0; border: 1px solid #5c2a33; }
+  input { width: 100%; background: #0f1115; color: #e8eaf0; border: 1px solid #262b36; border-radius: 9px; padding: 11px; font-size: 16px; margin: 4px 0 8px; }
+  .chat { max-height: 46vh; overflow-y: auto; }
+  .msg { padding: 6px 4px; border-bottom: 1px solid #1c2029; font-size: 15px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 1px 6px; margin-right: 6px; color: #fff; }
+  .badge.twitch { background: #9146ff; } .badge.tiktok { background: #000; border: 1px solid #fe2c55; }
+  .badge.youtube { background: #ff0000; } .badge.youtubeVertical { background: #ff4e45; }
+  .nick { font-weight: 700; }
+  .msg.alert-msg { background: rgba(169,112,255,.14); border-left: 3px solid #a970ff; padding-left: 10px; }
+  .poll-opt { display: flex; justify-content: space-between; background: #1e222c; border-radius: 8px; padding: 8px 10px; margin: 5px 0; }
+  .hint { color: #9aa3b2; font-size: 13px; }
+  #status { font-size: 13px; color: #9aa3b2; margin-bottom: 10px; }
+  #cam-state { font-weight: 700; }
+  .row2 { display: flex; gap: 8px; } .row2 .btn { margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>📱 Телефон — AleievPlay</h1>
+<div class="sub">Управление стримом с телефона (та же Wi-Fi сеть, что и ПК).</div>
+<div id="status">Подключение к ПК…</div>
+<div class="counts" id="counts"></div>
+
+<div class="card">
+  <h2>🎥 Камера телефона</h2>
+  <p class="hint">Статус: <span id="cam-state">—</span></p>
+  <a class="btn" id="link-cam" href="/cam.html">Открыть камеру телефона</a>
+  <a class="btn ghost" id="link-viewer" href="/cam-viewer.html">Камера для OBS (страница просмотра)</a>
+  <p class="hint">Ссылку просмотра вставь в OBS как Browser Source — там будет только видео с телефона, без кнопок.</p>
+</div>
+
+<div class="card">
+  <h2>🎯 Цель стрима</h2>
+  <div id="goal-box"><p class="hint">Цель не задана.</p></div>
+</div>
+
+<div class="card">
+  <h2>👥 Очередь на игру</h2>
+  <div id="queue-box"><p class="hint">Очередь пуста.</p></div>
+  <button class="btn ghost" id="btn-queue-next">Следующий →</button>
+  <button class="btn ghost" id="btn-moment">⭐ Отметить момент</button>
+</div>
+
+<div class="card">
+  <h2>🗳 Голосование</h2>
+  <input id="poll-q" placeholder="Вопрос: во что играем дальше?">
+  <input class="poll-opt-in" placeholder="Вариант 1">
+  <input class="poll-opt-in" placeholder="Вариант 2">
+  <input class="poll-opt-in" placeholder="Вариант 3 (необязательно)">
+  <button class="btn" id="btn-poll-start">Запустить голосование</button>
+  <button class="btn danger" id="btn-poll-stop">Завершить голосование</button>
+  <div id="poll-live"></div>
+</div>
+
+<div class="card">
+  <h2>🎡 Рулетка</h2>
+  <div class="row2">
+    <input id="roulette-add" placeholder="Вариант…" style="margin:0">
+    <button class="btn ghost" id="btn-roulette-add" style="width:auto;white-space:nowrap">+ Добавить</button>
+  </div>
+  <button class="btn" id="btn-roulette-spin">Крутить рулетку</button>
+  <div id="roulette-result" style="font-size:22px;font-weight:800;text-align:center;color:#b6f34c;padding:8px"></div>
+</div>
+
+<div class="card">
+  <h2>💬 Чат</h2>
+  <div class="chat" id="chat"></div>
+  <p class="hint">Чат только для чтения. Алерты подсвечены фиолетовым.</p>
+</div>
+
+<div class="card">
+  <h2>🔔 Последние алерты</h2>
+  <div id="alerts"></div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const CODE = params.get('code') || '';
+  const LABEL = { twitch: 'Twitch', tiktok: 'TikTok', youtube: 'YouTube', youtubeVertical: 'Shorts' };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function base() { return location.origin; }
+  async function action(type, extra) {
+    try {
+      const r = await fetch(base() + '/api/phone-action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ type }, extra || {})) });
+      return r.ok;
+    } catch (_) { return false; }
+  }
+  async function tick() {
+    try {
+      const st = await (await fetch(base() + '/api/state', { cache: 'no-store' })).json();
+      const v = st.viewers || {};
+      document.getElementById('counts').innerHTML =
+        `Twitch <b>${v.twitch || 0}</b> • TikTok <b>${v.tiktok || 0}</b> • YouTube <b>${v.youtube || 0}</b> • Shorts <b>${v.youtubeVertical || 0}</b>`;
+      document.getElementById('status').textContent = 'Подключено к ПК • код комнаты ' + (st.phone && st.phone.code ? st.phone.code : CODE);
+      document.getElementById('chat').innerHTML = (st.messages || []).slice(-120).map((m) =>
+        `<div class="msg ${m.kind === 'alert' ? 'alert-msg' : ''}"><span class="badge ${esc(m.platform)}">${esc(LABEL[m.platform] || m.platform)}</span><span class="nick">${esc(m.user)}</span>: ${esc(m.text)}</div>`).join('');
+      document.getElementById('alerts').innerHTML = (st.alerts || []).slice(-8).reverse().map((a) =>
+        `<div class="msg"><span class="badge ${esc(a.platform)}">${esc(LABEL[a.platform] || a.platform)}</span><b>${esc(a.user)}</b> — ${esc(a.text)}</div>`).join('') || '<p class="hint">Пока тихо.</p>';
+      const p = st.poll;
+      document.getElementById('poll-live').innerHTML = p ? `<h3 style="margin:10px 0 4px">${esc(p.question)}</h3>` + p.options.map((o, i) =>
+        `<div class="poll-opt"><span>!${i + 1} — ${esc(o.text)}</span><b>${o.votes}</b></div>`).join('') + `<p class="hint">${p.active ? 'Идёт' : 'Завершено'}</p>` : '';
+      const r = st.roulette;
+      if (r && r.winner) document.getElementById('roulette-result').textContent = '🎉 ' + r.winner;
+      const g = st.goal;
+      document.getElementById('goal-box').innerHTML = g && g.target
+        ? `<b>${(g.start || 0) + (g.current || 0)} / ${g.target}</b> — ${esc({ followers: 'фолловеры', subs: 'подписки', donations: 'донаты' }[g.kind] || 'цель')}`
+        : '<p class="hint">Цель не задана.</p>';
+      document.getElementById('queue-box').innerHTML = (st.queue || []).length
+        ? (st.queue || []).map((q, i) => `<div>${i + 1}. ${esc(q.name)}</div>`).join('')
+        : '<p class="hint">Очередь пуста.</p>';
+      const cam = st.phone && st.phone.camera;
+      document.getElementById('cam-state').textContent = cam && cam.connected ? '● камера подключена к ПК' : cam && cam.phoneConnected ? 'телефон подключён, ждёт страницу просмотра' : 'не подключена';
+    } catch (_) {
+      document.getElementById('status').textContent = 'Не могу достучаться до ПК — проверь, что телефон в той же Wi-Fi сети и приложение запущено.';
+    }
+  }
+  document.getElementById('link-cam').href = base() + '/cam.html?code=' + encodeURIComponent(CODE);
+  document.getElementById('link-viewer').href = base() + '/cam-viewer.html?code=' + encodeURIComponent(CODE);
+  document.getElementById('btn-poll-start').addEventListener('click', async () => {
+    const q = document.getElementById('poll-q').value.trim() || 'Во что играем дальше?';
+    const opts = Array.from(document.querySelectorAll('.poll-opt-in')).map((i) => i.value.trim()).filter(Boolean);
+    if (opts.length < 2) { alert('Нужно минимум 2 варианта.'); return; }
+    const ok = await action('poll-start', { question: q, options: opts });
+    if (!ok) alert('Не удалось отправить — проверь связь с ПК.');
+  });
+  document.getElementById('btn-poll-stop').addEventListener('click', () => action('poll-stop'));
+  document.getElementById('btn-roulette-add').addEventListener('click', async () => {
+    const v = document.getElementById('roulette-add').value.trim(); if (!v) return;
+    await action('roulette-add', { value: v });
+    document.getElementById('roulette-add').value = '';
+  });
+  document.getElementById('btn-roulette-spin').addEventListener('click', () => action('roulette-spin'));
+  document.getElementById('btn-queue-next').addEventListener('click', () => action('queue-next'));
+  document.getElementById('btn-moment').addEventListener('click', () => action('moment'));
+  tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>
