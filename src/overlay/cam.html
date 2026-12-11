@@ -204,7 +204,14 @@
 
   async function startCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setStatus('Этот браузер не даёт доступ к камере. Открой страницу в Chrome/Safari на телефоне.', 'err'); return;
+      // Главная причина, почему камера не работала в v0.2.0: Chrome даёт
+      // камеру только на защищённых страницах (https или localhost).
+      // http://192.168.x.x — НЕ защищённый адрес, поэтому getUserMedia здесь
+      // просто нет. Подробнее — в README, раздел «Телефон: почему не работало».
+      const why = window.isSecureContext
+        ? 'Этот браузер не даёт доступ к камере. Открой страницу в Chrome/Safari на телефоне.'
+        : 'Камера заблокирована браузером: страница открыта по http://' + location.host + ', а Chrome даёт камеру только на защищённых страницах (https). Обход: в Chrome на телефоне открой chrome://flags/#unsafely-treat-insecure-origin-as-secure и добавь этот адрес как надёжный, либо открой камеру через https (см. README).';
+      setStatus(why, 'err'); return;
     }
     try {
       setStatus('Запрашиваю камеру… разреши доступ в браузере.');

@@ -60,6 +60,16 @@ label small { color:var(--muted); font-weight:400; }
 .msg-actions button:hover { color:var(--text); }
 .msg .translation { color:var(--muted); font-size:13px; font-style:italic; padding:2px 0 0 4px; }
 .alerts { display:flex; flex-direction:column; gap:8px; }
+.notifications { display:flex; flex-direction:column; gap:6px; }
+.notif { display:flex; gap:8px; align-items:baseline; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 10px; line-height:1.45; }
+.notif .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:5px; padding:1px 6px; color:#fff; }
+.notif .notif-icon { font-size:14px; }
+.notif .nick { font-weight:700; }
+.notif .notif-text { color:var(--text); }
+.notif .time { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+.notif.like { border-left:3px solid #fe2c55; }
+.notif.follow, .notif.sub, .notif.member { border-left:3px solid var(--accent); }
+.notif.gift, .notif.donation { border-left:3px solid #e8b64c; }
 .alert { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:10px; padding:12px 14px; }
 .alert .who { font-weight:700; } .alert .meta { color:var(--muted); font-size:13px; }
 .poll-live .poll-opt-row { display:flex; justify-content:space-between; background:var(--panel2); border-radius:8px; padding:8px 10px; margin:6px 0; }

@@ -1,1 +1,48 @@
-{"author":"AleievPlay","build":{"appId":"play.aleievplay.multichat","copyright":"Copyright © AleievPlay","files":["main.js","preload.js","src/**/*","assets/**/*","package.json"],"nsis":{"allowToChangeInstallationDirectory":true,"createDesktopShortcut":true,"createStartMenuShortcut":true,"oneClick":false,"shortcutName":"AleievPlay Multichat"},"productName":"AleievPlay Multichat","win":{"target":"nsis"}},"dependencies":{"qrcode":"^1.5.3","tiktok-live-connector":"2.5.0","tmi.js":"1.8.5","ws":"^8.18.0"},"description":"AleievPlay Multichat — единый мультичат (Twitch + TikTok + YouTube: обычный и вертикальный), алерты, голосования, рулетка, цель стрима, очередь на игру и один оверлей для OBS. Телефон подключается по Wi-Fi из браузера, камера телефона — как в DroidCam, по WebRTC. Десктопное приложение для стримера.","devDependencies":{"electron":"31.7.7","electron-builder":"24.13.3"},"license":"MIT","main":"main.js","name":"aleievplay-multichat","private":true,"scripts":{"build":"electron-builder --win --x64","build:dir":"electron-builder --win --x64 --dir","start":"electron .","test":"node -e \"for (const f of ['main.js','preload.js','src/renderer/app.js','src/overlay/overlay.js']) { new (require('vm').Script)(require('fs').readFileSync(f,'utf8'), {filename:f}); } for (const f of ['src/overlay/phone.html','src/overlay/cam.html','src/overlay/cam-viewer.html']) { const s=require('fs').readFileSync(f,'utf8'); if(!s.includes('enumerateDevices') && f.includes('cam.html')) throw new Error(f+' без enumerateDevices'); } console.log('syntax OK: main.js, preload.js, src/renderer/app.js, src/overlay/overlay.js; phone/cam pages present')\""},"version":"0.2.0"}
+{
+  "author": "AleievPlay",
+  "build": {
+    "appId": "play.aleievplay.multichat",
+    "copyright": "Copyright © AleievPlay",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "AleievPlay Multichat"
+    },
+    "productName": "AleievPlay Multichat",
+    "win": {
+      "target": "nsis"
+    }
+  },
+  "dependencies": {
+    "qrcode": "^1.5.3",
+    "tiktok-live-connector": "2.5.0",
+    "tmi.js": "1.8.5",
+    "ws": "^8.18.0",
+    "youtube-chat": "^2.2.0"
+  },
+  "description": "AleievPlay Multichat — чистый мультичат (Twitch + TikTok + YouTube: обычный и вертикальный) без API key, с доком для OBS, оверлеями и лентой уведомлений в стиле Social Stream Ninja. Голосования, рулетка, цель, телефон и камера — в скрытом разделе «Дополнительно». Десктопное приложение для стримера.",
+  "devDependencies": {
+    "electron": "31.7.7",
+    "electron-builder": "24.13.3"
+  },
+  "license": "GPL-3.0",
+  "main": "main.js",
+  "name": "aleievplay-multichat",
+  "private": true,
+  "scripts": {
+    "build": "electron-builder --win --x64",
+    "build:dir": "electron-builder --win --x64 --dir",
+    "start": "electron .",
+    "test": "node -e \"for (const f of ['main.js','preload.js','src/renderer/app.js','src/renderer/youtube-live.js','src/overlay/overlay.js','src/main/tiktok-capture.js','src/main/tiktok-page-capture.js']) { new (require('vm').Script)(require('fs').readFileSync(f,'utf8'), {filename:f}); } const yt=require('./src/renderer/youtube-live.js'); if (typeof yt.resolveVideoId!=='function') throw new Error('youtube-live.js: нет resolveVideoId'); const tc=require('tiktok-live-connector'); if (typeof tc.TikTokLiveConnection!=='function') throw new Error('tiktok-live-connector 2.5.0: нет TikTokLiveConnection'); const {LiveChat}=require('youtube-chat'); if (typeof LiveChat!=='function') throw new Error('youtube-chat: нет LiveChat'); if (!require('fs').readFileSync('LICENSE','utf8').includes('GNU GENERAL PUBLIC LICENSE')) throw new Error('нет LICENSE GPL-3.0'); for (const f of ['src/overlay/phone.html','src/overlay/cam.html','src/overlay/cam-viewer.html','src/overlay/reader.html','src/overlay/overlay.html']) { const s=require('fs').readFileSync(f,'utf8'); if(!s.includes('enumerateDevices') && f.includes('cam.html')) throw new Error(f+' без enumerateDevices'); } console.log('syntax OK: main, preload, app, youtube-live, overlay, tiktok-capture, tiktok-page-capture; страницы phone/cam/reader/overlay на месте; LICENSE GPL-3.0 на месте')\""
+  },
+  "version": "0.3.0"
+}

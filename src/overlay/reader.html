@@ -2,38 +2,86 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Чат — чтение | AleievPlay</title>
+<title>Чат — док | AleievPlay</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #0f1115; color: #e8eaf0; font: 19px/1.55 system-ui, "Segoe UI", sans-serif; padding: 14px; }
-  header { position: sticky; top: 0; background: #0f1115; padding-bottom: 8px; border-bottom: 1px solid #262b36; }
+  header { position: sticky; top: 0; background: #0f1115; padding-bottom: 8px; border-bottom: 1px solid #262b36; z-index: 2; }
   h1 { font-size: 18px; margin: 0 0 6px; }
   .counts { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; color: #9aa3b2; }
   .counts b { color: #fff; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .filters button { background: #1a1e27; color: #c9cdd6; border: 1px solid #262b36; border-radius: 999px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
+  .filters button.active { background: #8a7cff; border-color: #8a7cff; color: #fff; }
+  .tabs2 { display: flex; gap: 6px; margin-top: 10px; }
+  .tabs2 button { background: none; border: 0; border-bottom: 2px solid transparent; color: #9aa3b2; font-size: 15px; padding: 6px 10px; cursor: pointer; }
+  .tabs2 button.active { color: #fff; border-bottom-color: #8a7cff; }
   .msg { padding: 7px 4px; border-bottom: 1px solid #1c2029; }
   .badge { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 5px; padding: 1px 7px; margin-right: 7px; color: #fff; }
   .badge.twitch { background: #9146ff; } .badge.tiktok { background: #000; border: 1px solid #fe2c55; }
   .badge.youtube { background: #ff0000; } .badge.youtubeVertical { background: #ff4e45; }
   .nick { font-weight: 700; }
   .msg.alert-msg { background: rgba(169,112,255,.14); border-left: 3px solid #a970ff; padding-left: 10px; }
+  .msg.notif-msg { background: rgba(254,44,85,.08); border-left: 3px solid #fe2c55; padding-left: 10px; }
   .time { color: #9aa3b2; font-size: 13px; margin-right: 6px; }
+  .hint { color: #9aa3b2; font-size: 14px; }
 </style>
 </head>
 <body>
-<header><h1>Чат — только чтение</h1><div class="counts" id="counts"></div></header>
+<header>
+  <h1>Чат — док для OBS</h1>
+  <div class="counts" id="counts"></div>
+  <div class="filters" id="filters">
+    <button data-p="all" class="active">Все</button>
+    <button data-p="twitch">Twitch</button>
+    <button data-p="tiktok">TikTok</button>
+    <button data-p="youtube">YouTube</button>
+    <button data-p="youtubeVertical">Shorts</button>
+  </div>
+  <div class="tabs2">
+    <button id="tab-chat-btn" class="active">Чат</button>
+    <button id="tab-notif-btn">Уведомления</button>
+  </div>
+</header>
 <div id="chat"></div>
+<div id="notifs" style="display:none"></div>
 <script>
+  // Док для OBS (Custom Browser Dock) в стиле Social Stream Ninja:
+  // чистый чат, счётчики зрителей, фильтр по площадкам и лента
+  // уведомлений — каждое сообщение, лайки и алерты в одном месте.
   const LABEL = { twitch: 'Twitch', tiktok: 'TikTok', youtube: 'YouTube', youtubeVertical: 'Shorts' };
+  let filter = 'all';
+  let view = 'chat';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  document.getElementById('filters').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-p]');
+    if (!b) return;
+    filter = b.dataset.p;
+    document.querySelectorAll('#filters button').forEach((x) => x.classList.toggle('active', x === b));
+    tick();
+  });
+  document.getElementById('tab-chat-btn').addEventListener('click', () => { view = 'chat'; syncTabs(); tick(); });
+  document.getElementById('tab-notif-btn').addEventListener('click', () => { view = 'notifs'; syncTabs(); tick(); });
+  function syncTabs() {
+    document.getElementById('tab-chat-btn').classList.toggle('active', view === 'chat');
+    document.getElementById('tab-notif-btn').classList.toggle('active', view === 'notifs');
+    document.getElementById('chat').style.display = view === 'chat' ? '' : 'none';
+    document.getElementById('notifs').style.display = view === 'notifs' ? '' : 'none';
+  }
+  function match(m) { return filter === 'all' || m.platform === filter; }
   async function tick() {
     try {
       const st = await (await fetch('/api/state', { cache: 'no-store' })).json();
       const v = st.viewers || {};
       document.getElementById('counts').innerHTML =
         `Twitch <b>${v.twitch || 0}</b> • TikTok <b>${v.tiktok || 0}</b> • YouTube <b>${v.youtube || 0}</b> • Shorts <b>${v.youtubeVertical || 0}</b>`;
-      document.getElementById('chat').innerHTML = (st.messages || []).slice(-200).map((m) =>
-        `<div class="msg ${m.kind === 'alert' ? 'alert-msg' : ''}"><span class="time">${esc(m.time || '')}</span><span class="badge ${esc(m.platform)}">${esc(LABEL[m.platform] || m.platform)}</span><span class="nick">${esc(m.user)}</span>: ${esc(m.text)}</div>`).join('');
-      window.scrollTo(0, document.body.scrollHeight);
+      document.getElementById('chat').innerHTML = (st.messages || []).filter(match).slice(-200).map((m) =>
+        `<div class="msg ${m.kind === 'alert' ? 'alert-msg' : ''}"><span class="time">${esc(m.time || '')}</span><span class="badge ${esc(m.platform)}">${esc(LABEL[m.platform] || m.platform)}</span><span class="nick">${esc(m.user)}</span>: ${esc(m.text)}</div>`).join('')
+        || '<p class="hint">Пока пусто — сообщения появятся, когда пойдёт чат.</p>';
+      document.getElementById('notifs').innerHTML = (st.notifications || []).filter(match).slice(-100).reverse().map((n) =>
+        `<div class="msg notif-msg"><span class="time">${esc(n.time || '')}</span><span class="badge ${esc(n.platform)}">${esc(LABEL[n.platform] || n.platform)}</span><span class="nick">${esc(n.user)}</span>: ${esc(n.text)}</div>`).join('')
+        || '<p class="hint">Пока пусто — уведомления появятся, когда пойдёт чат.</p>';
+      if (view === 'chat') window.scrollTo(0, document.body.scrollHeight);
     } catch (_) {}
   }
   tick(); setInterval(tick, 1000);

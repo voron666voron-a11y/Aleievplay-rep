@@ -17,6 +17,7 @@ const http = require('http');
 const os = require('os');
 const crypto = require('crypto');
 const WebSocket = require('ws');
+const { TikTokPageCapture } = require('./src/main/tiktok-capture');
 
 const OVERLAY_PORT = 8090;
 
@@ -24,20 +25,25 @@ let mainWindow = null;
 let readerWindow = null;
 
 // --- LAN-IP ПК и код комнаты для телефона (генерируется при запуске) ---
-function lanIp() {
+// v0.3.0: возвращаем ВСЕ локальные IPv4, а не только первый. В v0.2.0
+// брался первый попавшийся адрес, и он мог оказаться не Wi-Fi, а VPN
+// или виртуальным адаптером — тогда телефон не открывал страницу.
+function lanIps() {
+  const out = [];
   const ifs = os.networkInterfaces();
   for (const name of Object.keys(ifs)) {
     for (const a of ifs[name] || []) {
-      if (a.family === 'IPv4' && !a.internal) return a.address;
+      if (a.family === 'IPv4' && !a.internal && !out.includes(a.address)) out.push(a.address);
     }
   }
-  return null;
+  return out;
 }
+function lanIp() { const ips = lanIps(); return ips.length ? ips[0] : null; }
 const PHONE_CODE = String(crypto.randomInt(1000, 10000)); // 4 цифры, новый при каждом запуске
 let lanAddress = lanIp();
-function phoneUrls() {
-  const host = lanAddress || 'localhost';
-  const base = `http://${host}:${OVERLAY_PORT}`;
+function phoneUrls(host) {
+  const h = host || lanAddress || 'localhost';
+  const base = `http://${h}:${OVERLAY_PORT}`;
   return {
     phone: `${base}/phone.html?code=${PHONE_CODE}`,
     camera: `${base}/cam.html?code=${PHONE_CODE}`,
@@ -53,6 +59,8 @@ const overlayState = {
   theme: 'dark',
   messages: [], // {platform, user, text, color, time, kind: 'chat'|'alert'}
   alerts: [],   // {platform, type, user, text, time}
+  notifications: [], // {platform, kind, user, text, time, id} — единая лента уведомлений (SSN-стиль)
+  notifyOverlay: false, // показывать ли последнее уведомление тостом на оверлее
   poll: null,   // {question, options:[{text, votes}], active, endsAt}
   roulette: null, // {entries:[], winner, spinning}
   layout: null, // {horizontal:{chat:{x,y,w,h},...}, vertical:{...}} — задаётся из приложения
@@ -64,7 +72,7 @@ const overlayState = {
   pinned: null, // {platform, user, text, time} — закреплённое сообщение
   stats: { startedAt: null, messages: 0 }, // таймер стрима и счётчик сообщений
   phoneActions: [], // действия с телефона: {id, type, ...} — забирает renderer и выполняет
-  phone: { code: PHONE_CODE, lanIp: lanAddress, urls: phoneUrls(), camera: { connected: false, phoneConnected: false, viewerConnected: false } },
+  phone: { code: PHONE_CODE, lanIp: lanAddress, ips: lanIps(), urls: phoneUrls(), camera: { connected: false, phoneConnected: false, viewerConnected: false } },
 };
 
 // --- Камера телефона: состояние WebRTC-сессии (сигнализация) ---
@@ -136,10 +144,18 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/phone-info') {
     lanAddress = lanIp();
+    const ips = lanIps();
     overlayState.phone.lanIp = lanAddress;
+    overlayState.phone.ips = ips;
     overlayState.phone.urls = phoneUrls();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
-    return res.end(JSON.stringify({ code: PHONE_CODE, lanIp: lanAddress, port: OVERLAY_PORT, urls: phoneUrls(), camera: camStatus() }));
+    return res.end(JSON.stringify({ code: PHONE_CODE, lanIp: lanAddress, ips, port: OVERLAY_PORT, urls: phoneUrls(), camera: camStatus() }));
+  }
+  // Самопроверка для телефона: страница открывается — значит, порт и сеть в порядке.
+  // Если телефон не открывает /api/ping, дело в Wi-Fi или в брандмауэре Windows.
+  if (url.pathname === '/api/ping') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify({ ok: true, app: 'AleievPlay Multichat', time: Date.now() }));
   }
   if (url.pathname === '/api/cam/status') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
@@ -240,6 +256,17 @@ function createReaderWindow() {
   readerWindow.on('closed', () => { readerWindow = null; });
 }
 
+// --- TikTok: захват чата со страницы (по мотивам Social Stream Ninja) ---
+// Скрытое окно открывает tiktok.com/@ник/live, скрипт захвата читает
+// чат из DOM страницы — без ключа и подписи. События и статус уходят
+// в главное окно приложения.
+const tiktokCapture = new TikTokPageCapture({
+  onEvent: (evt) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('tiktok-page-event', evt); },
+  onStatus: (s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('tiktok-page-status', s); },
+});
+ipcMain.handle('tiktok-capture-start', (_e, nick) => tiktokCapture.start(nick));
+ipcMain.handle('tiktok-capture-stop', () => { tiktokCapture.stop(); return true; });
+
 ipcMain.handle('settings-load', () => loadSettings());
 ipcMain.handle('settings-save', (_e, settings) => saveSettings(settings));
 ipcMain.handle('overlay-url', (_e, orientation) => {
@@ -248,15 +275,17 @@ ipcMain.handle('overlay-url', (_e, orientation) => {
 });
 ipcMain.handle('phone-info', () => {
   lanAddress = lanIp();
+  const ips = lanIps();
   overlayState.phone.lanIp = lanAddress;
+  overlayState.phone.ips = ips;
   overlayState.phone.urls = phoneUrls();
-  return { code: PHONE_CODE, lanIp: lanAddress, port: OVERLAY_PORT, urls: phoneUrls(), camera: camStatus() };
+  return { code: PHONE_CODE, lanIp: lanAddress, ips, port: OVERLAY_PORT, urls: phoneUrls(), camera: camStatus() };
 });
 ipcMain.handle('overlay-state-get', () => overlayState);
 ipcMain.on('overlay-state-push', (_e, patch) => {
   // Renderer присылает сообщения/алерты/опрос/рулетку/раскладку/зрителей.
   if (!patch || typeof patch !== 'object') return;
-  for (const key of ['messages', 'alerts', 'poll', 'roulette', 'layout', 'viewers', 'status', 'theme', 'goal', 'queue', 'moments', 'pinned', 'stats']) {
+  for (const key of ['messages', 'alerts', 'notifications', 'notifyOverlay', 'poll', 'roulette', 'layout', 'viewers', 'status', 'theme', 'goal', 'queue', 'moments', 'pinned', 'stats']) {
     if (patch[key] !== undefined) overlayState[key] = patch[key];
   }
   overlayState.updatedAt = Date.now();
@@ -280,6 +309,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  tiktokCapture.stop();
   server.close();
   if (process.platform !== 'darwin') app.quit();
 });

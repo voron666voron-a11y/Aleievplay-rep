@@ -1,8 +1,12 @@
-// AleievPlay Multichat — renderer v0.2.0.
+// AleievPlay Multichat — renderer v0.3.0.
 // Подключения: Twitch — tmi.js (чтение публичного чата, ключ не нужен),
-// TikTok — tiktok-live-connector (только ник, без логина, см. README),
-// YouTube — YouTube Data API v3, опрос liveChat (нужен API key, см. README).
-// Всё состояние для оверлея/окна чтения уходит в main через overlay-state-push.
+// TikTok — захват чата со страницы tiktok.com/@ник/live (как в SSN,
+// без ключа; см. src/main/tiktok-page-capture.js). Запасной путь —
+// tiktok-live-connector с ключом EulerStream (см. README),
+// YouTube — БЕЗ API key: готовый пакет `youtube-chat`, LiveChat по
+// videoId (проверено вживую 2026-12-11). Ввод (ID/ссылка) разбирает
+// youtube-live.js. Всё состояние для оверлея/окна чтения уходит
+// в main через overlay-state-push.
 //
 // Честно про упрощения v0.2.0 (см. README):
 // - Модерация локальная: удаление/таймаут действуют только в этом чате и на
@@ -24,11 +28,14 @@
   // ---------- Настройки ----------
   const DEFAULTS = {
     twitch: 'aleievplay', tiktok: 'aleievplay',
-    ytKey: '', ytVideo: '', ytvVideo: '',
+    tiktokApiKey: '', // бесплатный ключ EulerStream (eulerstream.com) — без него TikTok-чат может не подключаться (401). Хранится только локально.
+    ytVideo: '', ytvVideo: '', // ID эфира или ссылка на эфир / на live канала — API key НЕ нужен
     theme: 'dark', fontSize: 16,
     colorTwitch: '#8a7cff', colorTiktok: '#e8eaf0', colorYoutube: '#e8eaf0',
     badges: true, timestamps: false,
     alertVolume: 70, alertSound: true, tts: false, translate: true,
+    notifyAllMessages: true, notifyLikes: true, notifyOverlay: false,
+    showExtras: false, // раздел «Дополнительно» (голосования, рулетка, телефон, цель, команды) выключен по умолчанию
     spamFilter: true, welcome: true, mods: [],
     goal: { kind: 'followers', target: 10, start: 0, current: 0 },
     commands: {
@@ -67,6 +74,23 @@
   // ---------- Общее состояние чата ----------
   const messages = []; // {platform,user,text,color,time,kind,id}
   const alerts = [];   // {platform,type,user,text,time}
+  // Уведомления (как в Social Stream Ninja): единая лента, куда падают
+  // КАЖДОЕ сообщение чата (если включено), лайки и все алерты.
+  const notifications = []; // {platform,kind,user,text,time,id}
+  let notifId = 0;
+  function addNotification(platform, kind, user, text) {
+    notifications.push({ platform, kind, user, text, time: timeNow(), id: ++notifId });
+    if (notifications.length > 100) notifications.splice(0, notifications.length - 100);
+    renderNotifications(); syncOverlay();
+  }
+  function renderNotifications() {
+    const el = $('#notifications');
+    if (!el) return;
+    const KIND_LABEL = { message: '💬', like: '❤️', alert: '🔔', join: '👋', follow: '➕', gift: '🎁', donation: '💰', member: '⭐', sub: '⭐' };
+    el.innerHTML = notifications.slice(-100).reverse().map((n) =>
+      `<div class="notif ${esc(n.kind)}"><span class="badge ${esc(n.platform)}">${esc(PLATFORM_LABEL[n.platform] || n.platform)}</span><span class="notif-icon">${KIND_LABEL[n.kind] || '🔔'}</span><span class="nick">${esc(n.user)}</span><span class="notif-text">${esc(n.text)}</span><span class="time">${esc(n.time)}</span></div>`).join('')
+      || '<p class="hint">Пока пусто — уведомления появятся, когда пойдёт чат.</p>';
+  }
   const viewers = { twitch: 0, tiktok: 0, youtube: 0, youtubeVertical: 0 };
   const status = { twitch: 'off', tiktok: 'off', youtube: 'off', youtubeVertical: 'off' };
   let poll = null;
@@ -169,7 +193,7 @@
     $('#stat-msgs').textContent = stats.messages;
   }
   function syncOverlay() {
-    pushState({ messages: messages.slice(-80), alerts: alerts.slice(-20), poll, roulette, layout: settings.layout, viewers, status, theme: settings.theme, goal, queue, moments, pinned, stats });
+    pushState({ messages: messages.slice(-80), alerts: alerts.slice(-20), notifications: notifications.slice(-30), notifyOverlay: settings.notifyOverlay, poll, roulette, layout: settings.layout, viewers, status, theme: settings.theme, goal, queue, moments, pinned, stats });
   }
   function addMessage(platform, user, text, opts) {
     const m = Object.assign({ platform, user, text, time: timeNow(), kind: 'chat', id: ++msgId }, opts || {});
@@ -178,6 +202,8 @@
     if (isSpam(platform, user, text)) return; // спам не показываем вообще
     messages.push(m);
     stats.messages++;
+    // Уведомление на каждое сообщение (как просил Стас) — если включено.
+    if (settings.notifyAllMessages && m.kind === 'chat') addNotification(platform, 'message', user, text);
     if (user) {
       const key = String(user).toLowerCase();
       if (settings.welcome && !chatters.has(key) && chatters.size >= 0 && messages.length > 1) {
@@ -258,6 +284,8 @@
       }
     }
     messages.push({ platform, user: '★ ' + user, text: '— ' + text, time: a.time, kind: 'alert', id: ++msgId });
+    // Каждый алерт — и в ленту уведомлений.
+    addNotification(platform, type === 'like' ? 'like' : type === 'join' ? 'join' : type === 'follow' ? 'follow' : type === 'gift' ? 'gift' : 'alert', user, text);
     playAlertSound();
     speakAlert(user + ': ' + text);
     renderChat(); renderAlerts(); renderStats(); syncOverlay();
@@ -295,71 +323,158 @@
     } catch (e) { setStatus('twitch', 'error', 'tmi.js недоступен: ' + e.message); }
   }
 
-  // ---------- TikTok (community-коннектор, только ник) ----------
+  // ---------- TikTok: захват чата со страницы (как в Social Stream Ninja) ----------
+  // Основной путь — БЕЗ ключа и БЕЗ подписи: главный процесс открывает
+  // скрытое окно с живой страницей tiktok.com/@ник/live, а инжектированный
+  // скрипт (src/main/tiktok-page-capture.js, по мотивам SSN, GPL-3.0)
+  // читает чат из DOM страницы: MutationObserver, строки
+  // [data-e2e="chat-message"], заходы [data-e2e="enter-message"],
+  // подарки, счётчик зрителей. События приходят в renderer по IPC
+  // 'tiktok-page-event', статус — по 'tiktok-page-status'.
+  // Запасной путь — коннектор tiktok-live-connector с ключом EulerStream:
+  // включается, только если захват страницы не сработал (капча, стена
+  // входа, страница не открывается), а ключ в настройках есть.
+  // В tiktok-live-connector 2.5.0 класс называется TikTokLiveConnection
+  // (WebcastPushConnection в основном экспорте уже нет), конструктор
+  // требует второй аргумент options, а подпись WebSocket идёт через
+  // сервер EulerStream — без ключа он отвечает 401.
   let tiktokConn = null;
-  function connectTikTok() {
-    if (!settings.tiktok) { setStatus('tiktok', 'off', 'не указан ник'); return; }
+  let tiktokCaptureFailed = false;
+  function stopTikTokCapture() {
+    if (ipc) { try { ipc.invoke('tiktok-capture-stop'); } catch (_) {} }
+  }
+  function handleTikTokPageEvent(evt) {
+    if (!evt || typeof evt !== 'object') return;
+    if (evt.type === 'chat') addMessage('tiktok', evt.name || 'TikTok', evt.text || '');
+    else if (evt.type === 'join') addAlert('tiktok', 'join', evt.name || 'зритель', 'зашёл на стрим');
+    else if (evt.type === 'gift') addAlert('tiktok', 'gift', evt.name || 'зритель', 'подарок' + (evt.text ? ': ' + evt.text : ''));
+    else if (evt.type === 'like') {
+      if (!handleTikTokPageEvent._lastLike || Date.now() - handleTikTokPageEvent._lastLike > 20000) {
+        handleTikTokPageEvent._lastLike = Date.now();
+        addAlert('tiktok', 'like', evt.name || 'зритель', 'поставил лайк');
+      }
+    }
+    else if (evt.type === 'follow') addAlert('tiktok', 'follow', evt.name || 'зритель', 'подписался в TikTok');
+  }
+  function handleTikTokPageStatus(s) {
+    if (!s || typeof s !== 'object') return;
+    if (typeof s.viewers === 'number') { viewers.tiktok = s.viewers; renderViewers(); syncOverlay(); }
+    if (s.state === 'live') { tiktokCaptureFailed = false; setStatus('tiktok', 'on'); }
+    else if (s.state === 'loading') { setStatus('tiktok', 'off', 'TikTok: открываю страницу эфира…'); }
+    else if (s.state === 'not-live') { setStatus('tiktok', 'off', 'TikTok: эфир не идёт — проверь, что ты в эфире'); }
+    else if (s.state === 'captcha') {
+      setStatus('tiktok', 'error', 'TikTok показал капчу в скрытом окне — открой tiktok.com в обычном браузере и пройди проверку, потом нажми «Подключиться» ещё раз');
+      tryConnectorFallback();
+    } else if (s.state === 'login') {
+      setStatus('tiktok', 'error', 'TikTok просит войти в аккаунт для просмотра эфира');
+      tryConnectorFallback();
+    } else if (s.state === 'error') {
+      setStatus('tiktok', 'error', 'TikTok: ' + (s.message || 'страница эфира не открылась'));
+      tryConnectorFallback();
+    }
+  }
+  function tryConnectorFallback() {
+    // Запасной путь — только один раз за попытку подключения и только
+    // если в настройках есть ключ EulerStream. Без ключа тут делать
+    // нечего: анонимно сервер подписи отвечает 401.
+    if (tiktokCaptureFailed) return;
+    tiktokCaptureFailed = true;
+    if (!(settings.tiktokApiKey || '').trim()) return;
+    setStatus('tiktok', 'off', 'TikTok: пробую запасной путь через коннектор с ключом EulerStream…');
+    connectTikTokConnector();
+  }
+  function connectTikTokConnector() {
     try {
       const mod = window.require('tiktok-live-connector');
-      const Conn = mod.WebcastPushConnection || mod.TikTokLiveConnection || mod.default;
-      if (!Conn) throw new Error('в пакете нет WebcastPushConnection');
+      const Conn = mod.TikTokLiveConnection || mod.WebcastPushConnection || mod.default;
+      if (!Conn) throw new Error('в пакете нет TikTokLiveConnection');
       if (tiktokConn) { try { tiktokConn.disconnect(); } catch (_) {} }
-      tiktokConn = new Conn(settings.tiktok, { processInitialData: false, enableExtendedGiftInfo: true, requestPollingIntervalMs: 2000 });
+      tiktokConn = new Conn(settings.tiktok, {
+        processInitialData: false, enableExtendedGiftInfo: true, requestPollingIntervalMs: 2000,
+        signApiKey: (settings.tiktokApiKey || '').trim() || undefined,
+      });
       tiktokConn.on('chat', (d) => addMessage('tiktok', d.nickname || d.uniqueId, d.comment || ''));
       tiktokConn.on('member', (d) => addAlert('tiktok', 'join', d.nickname || d.uniqueId, 'зашёл на стрим'));
       tiktokConn.on('follow', (d) => addAlert('tiktok', 'follow', d.nickname || d.uniqueId, 'подписался в TikTok'));
       tiktokConn.on('like', (d) => {
-        if (!connectTikTok._lastLike || Date.now() - connectTikTok._lastLike > 20000) {
-          connectTikTok._lastLike = Date.now();
+        if (!connectTikTokConnector._lastLike || Date.now() - connectTikTokConnector._lastLike > 20000) {
+          connectTikTokConnector._lastLike = Date.now();
           addAlert('tiktok', 'like', d.nickname || d.uniqueId, `поставил лайк${d.likeCount ? ' (всего ' + d.likeCount + ')' : ''}`);
         }
       });
       tiktokConn.on('gift', (d) => addAlert('tiktok', 'gift', d.nickname || d.uniqueId, `подарок: ${d.giftName || 'подарок'} ×${d.repeatCount || d.repeatEnd || 1}`));
       tiktokConn.on('roomUser', (d) => { if (typeof d.viewerCount === 'number') { viewers.tiktok = d.viewerCount; renderViewers(); syncOverlay(); } });
       tiktokConn.on('disconnected', () => setStatus('tiktok', 'off', 'отключено TikTok'));
-      tiktokConn.connect().then(() => setStatus('tiktok', 'on')).catch((e) => setStatus('tiktok', 'error', 'TikTok: ' + String(e && e.message || e) + ' — проверь ник и что эфир идёт'));
+      tiktokConn.connect().then(() => setStatus('tiktok', 'on')).catch((e) => setStatus('tiktok', 'error', 'TikTok: ' + String(e && e.message || e) + ' — проверь ник, ключ EulerStream и что эфир идёт'));
     } catch (e) { setStatus('tiktok', 'error', 'TikTok: ' + e.message); }
   }
-
-  // ---------- YouTube (Data API v3, нужен API key) ----------
-  const ytState = { regular: { liveChatId: null, pageToken: null, timer: null }, vertical: { liveChatId: null, pageToken: null, timer: null } };
-  async function ytLiveChatId(videoId) {
-    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(settings.ytKey)}`);
-    const j = await r.json();
-    if (j.error) throw new Error(j.error.message || 'YouTube API error');
-    const item = j.items && j.items[0];
-    const details = item && item.liveStreamingDetails;
-    if (!details || !details.activeLiveChatId) throw new Error('у видео нет активного live-чата — эфир не идёт или это не live');
-    if (typeof details.concurrentViewers === 'string') return { liveChatId: details.activeLiveChatId, viewers: parseInt(details.concurrentViewers, 10) };
-    return { liveChatId: details.activeLiveChatId, viewers: 0 };
-  }
-  async function ytPoll(slot, platform) {
-    const st = ytState[slot];
-    if (!st.liveChatId) return;
-    try {
-      const url = `https://www.googleapis.com/youtube/v3/liveChat/messages?liveChatId=${encodeURIComponent(st.liveChatId)}&part=snippet,authorDetails&pageToken=${encodeURIComponent(st.pageToken || '')}&key=${encodeURIComponent(settings.ytKey)}`;
-      const r = await fetch(url);
-      const j = await r.json();
-      if (j.error) throw new Error(j.error.message || 'YouTube API error');
-      st.pageToken = j.nextPageToken || st.pageToken;
-      (j.items || []).forEach((it) => {
-        const text = it.snippet && it.snippet.displayMessage ? it.snippet.displayMessage : '';
-        const user = it.authorDetails ? it.authorDetails.displayName : 'YouTube';
-        addMessage(platform, user, text);
+  function connectTikTok() {
+    if (!settings.tiktok) { setStatus('tiktok', 'off', 'не указан ник'); return; }
+    if (tiktokConn) { try { tiktokConn.disconnect(); } catch (_) {} tiktokConn = null; }
+    tiktokCaptureFailed = false;
+    if (ipc) {
+      // Слушатели IPC — один раз на всё время работы приложения.
+      if (!connectTikTok._listeners) {
+        connectTikTok._listeners = true;
+        ipc.on('tiktok-page-event', (_e, evt) => handleTikTokPageEvent(evt));
+        ipc.on('tiktok-page-status', (_e, s) => handleTikTokPageStatus(s));
+      }
+      setStatus('tiktok', 'off', 'TikTok: открываю страницу эфира…');
+      ipc.invoke('tiktok-capture-start', settings.tiktok).catch((e) => {
+        setStatus('tiktok', 'error', 'TikTok: не удалось открыть страницу эфира — ' + String(e && e.message || e));
+        tryConnectorFallback();
       });
-    } catch (e) { setStatus(platform, 'error', 'YouTube: ' + e.message); if (st.timer) { clearInterval(st.timer); st.timer = null; } }
+    } else {
+      // Не-Electron окружение (прототип в браузере): сразу коннектор.
+      connectTikTokConnector();
+    }
   }
-  async function connectYouTubeSlot(slot, platform, videoId) {
-    if (!settings.ytKey || !videoId) { setStatus(platform, 'off', 'нужны API key и ID эфира'); return; }
+
+  // ---------- YouTube БЕЗ API key (пакет youtube-chat) ----------
+  // Чат читается готовым пакетом `youtube-chat`: LiveChat по videoId,
+  // без ключа и без Data API. Проверено вживую 2026-12-11 на канале
+  // Lofi Girl: start() вернул true, за 30 секунд пришло 71 реальное
+  // сообщение. Работает и с обычным эфиром, и с вертикальным
+  // Shorts-эфиром — это два отдельных подключения.
+  // Ввод пользователя (ID или ссылка на эфир / на live канала)
+  // превращается в videoId модулем youtube-live.js.
+  const ytClients = { regular: null, vertical: null };
+  function stopYouTubeSlot(slot) {
+    if (ytClients[slot]) { try { ytClients[slot].stop(); } catch (_) {} ytClients[slot] = null; }
+  }
+  async function connectYouTubeSlot(slot, platform, input) {
+    stopYouTubeSlot(slot);
+    if (!input) { setStatus(platform, 'off', 'укажи ID или ссылку на эфир YouTube'); return; }
+    let LiveChat, resolveVideoId;
     try {
-      const info = await ytLiveChatId(videoId);
-      ytState[slot].liveChatId = info.liveChatId;
-      ytState[slot].pageToken = null;
-      viewers[platform === 'youtube' ? 'youtube' : 'youtubeVertical'] = info.viewers || 0; renderViewers();
-      setStatus(platform, 'on');
-      ytState[slot].timer = setInterval(() => ytPoll(slot, platform), 5000);
-      ytPoll(slot, platform);
-    } catch (e) { setStatus(platform, 'error', 'YouTube: ' + e.message); }
+      if (!window.require) throw new Error('нет доступа к модулям');
+      LiveChat = window.require('youtube-chat').LiveChat;
+      resolveVideoId = window.require('./youtube-live.js').resolveVideoId;
+    } catch (e) { setStatus(platform, 'error', 'YouTube: модуль чата недоступен — ' + e.message); return; }
+    setStatus(platform, 'off', 'YouTube: ищу эфир…');
+    let videoId;
+    try {
+      videoId = await resolveVideoId(input);
+    } catch (e) { setStatus(platform, 'error', 'YouTube: не удалось открыть ссылку — ' + e.message); return; }
+    if (!videoId) { setStatus(platform, 'error', 'YouTube: не понял ссылку или ID — вставь ID эфира или ссылку на стрим'); return; }
+    const chat = new LiveChat({ liveId: videoId });
+    ytClients[slot] = chat;
+    chat.on('chat', (item) => {
+      const text = (item.message || []).map((m) => m.text || m.emojiText || '').join('');
+      addMessage(platform, (item.author && item.author.name) || 'YouTube', text);
+      if (item.superchat && item.superchat.amount) {
+        addAlert(platform, 'donation', (item.author && item.author.name) || 'YouTube', 'суперчат: ' + item.superchat.amount + (text ? ' — ' + text : ''));
+      } else if (item.isMembership) {
+        addAlert(platform, 'member', (item.author && item.author.name) || 'YouTube', 'сообщение спонсора канала');
+      }
+    });
+    chat.on('start', () => setStatus(platform, 'on'));
+    chat.on('end', (reason) => setStatus(platform, 'off', reason ? 'YouTube: эфир завершён (' + reason + ')' : 'YouTube: эфир завершён'));
+    chat.on('error', (e) => setStatus(platform, 'error', 'YouTube: ' + String(e && e.message || e)));
+    try {
+      const ok = await chat.start();
+      if (!ok) setStatus(platform, 'error', 'YouTube: эфир не найден или чат недоступен — проверь ссылку и что стрим идёт');
+    } catch (e) { setStatus(platform, 'error', 'YouTube: ' + String(e && e.message || e)); }
   }
   function connectYouTube() {
     connectYouTubeSlot('regular', 'youtube', settings.ytVideo);
@@ -465,11 +580,16 @@
     const info = await phoneInfo();
     if (!info) { $('#phone-code').textContent = '—'; $('#phone-lan-warn').textContent = 'Сервер телефона недоступен — перезапусти приложение.'; return; }
     $('#phone-code').textContent = info.code;
-    $('#phone-lan').textContent = info.lanIp || 'не найден — проверь Wi-Fi';
+    // v0.3.0: показываем ВСЕ локальные IPv4 ПК — в v0.2.0 брался только
+    // первый адрес, и он мог оказаться не тем интерфейсом (Wi-Fi / VPN /
+    // виртуальный адаптер), из-за чего телефон не открывал страницу.
+    const ips = (info.ips && info.ips.length ? info.ips : (info.lanIp ? [info.lanIp] : []));
+    $('#phone-lan').textContent = ips.length ? ips.join(', ') : 'не найден — проверь Wi-Fi';
     $('#phone-url').value = info.urls.phone;
     $('#cam-url').value = info.urls.camera;
     $('#camviewer-url').textContent = info.urls.viewer + '&bg=transparent';
-    if (!info.lanIp) $('#phone-lan-warn').textContent = 'ПК не в локальной сети (нет LAN-IP) — телефон не подключится, проверь Wi-Fi.';
+    if (!ips.length) $('#phone-lan-warn').textContent = 'ПК не в локальной сети (нет LAN-IP) — телефон не подключится, проверь Wi-Fi.';
+    else if (ips.length > 1) $('#phone-lan-warn').textContent = 'У ПК несколько адресов в сети — если телефон не открывает страницу по первому, попробуй другой: ' + ips.map((ip) => `http://${ip}:8090/phone.html?code=${info.code}`).join(' • ');
     else $('#phone-lan-warn').textContent = '';
     try {
       const QRCode = window.require('qrcode');
@@ -512,7 +632,7 @@
       $$('.tab').forEach((x) => x.classList.remove('active'));
       b.classList.add('active'); $('#tab-' + b.dataset.tab).classList.add('active');
       if (b.dataset.tab === 'overlay') renderOverlayEditor();
-      if (b.dataset.tab === 'phone') renderPhone();
+      if (b.dataset.tab === 'extras') renderPhone();
     }));
     $('#btn-connect').addEventListener('click', connectAll);
     $('#btn-reader').addEventListener('click', () => { if (ipc) ipc.send('open-reader'); else if (bridge) bridge.openReader(); else alert('Окно чтения доступно в десктопной версии.'); });
@@ -559,6 +679,12 @@
     });
     $('#btn-test-alert').addEventListener('click', () => addAlert('twitch', 'follow', 'test_viewer', 'подписался на Twitch'));
     $('#btn-clear-alerts').addEventListener('click', () => { alerts.length = 0; renderAlerts(); syncOverlay(); });
+    // Уведомления (SSN-стиль: каждое сообщение, лайки, алерты — в одной ленте)
+    $('#btn-clear-notifications').addEventListener('click', () => { notifications.length = 0; renderNotifications(); syncOverlay(); });
+    $('#set-notify-all').addEventListener('change', (e) => { settings.notifyAllMessages = e.target.checked; saveSettings(); });
+    $('#set-notify-likes').addEventListener('change', (e) => { settings.notifyLikes = e.target.checked; saveSettings(); });
+    $('#set-notify-overlay').addEventListener('change', (e) => { settings.notifyOverlay = e.target.checked; saveSettings(); syncOverlay(); });
+    $('#set-show-extras').addEventListener('change', (e) => { settings.showExtras = e.target.checked; saveSettings(); applyExtrasVisibility(); });
     $('#alert-volume').addEventListener('input', (e) => { settings.alertVolume = parseInt(e.target.value, 10); saveSettings(); });
     $('#alert-sound').addEventListener('change', (e) => { settings.alertSound = e.target.checked; saveSettings(); });
     $('#alert-tts').addEventListener('change', (e) => { settings.tts = e.target.checked; saveSettings(); });
@@ -593,6 +719,9 @@
       catch (_) { prompt('Ссылка:', text); }
     }
     $('#btn-copy-overlay').addEventListener('click', async () => { copyText(await overlayUrl(), $('#btn-copy-overlay')); });
+    // Отдельные оверлеи, как в SSN: только чат / только алерты.
+    $('#btn-copy-overlay-chat').addEventListener('click', async () => { copyText((await overlayUrl()) + '&mode=chat', $('#btn-copy-overlay-chat')); });
+    $('#btn-copy-overlay-alerts').addEventListener('click', async () => { copyText((await overlayUrl()) + '&mode=alerts', $('#btn-copy-overlay-alerts')); });
     $('#btn-overlay-reset').addEventListener('click', () => { settings.layout = JSON.parse(JSON.stringify(DEFAULTS.layout)); saveSettings(); renderOverlayEditor(); });
     $('#btn-copy-camviewer').addEventListener('click', async () => {
       const info = await phoneInfo();
@@ -606,7 +735,7 @@
     $('#btn-save-settings').addEventListener('click', () => {
       settings.twitch = $('#set-twitch').value.trim() || settings.twitch;
       settings.tiktok = $('#set-tiktok').value.trim() || settings.tiktok;
-      settings.ytKey = $('#set-yt-key').value.trim();
+      settings.tiktokApiKey = $('#set-tiktok-key').value.trim();
       settings.ytVideo = $('#set-yt-video').value.trim();
       settings.ytvVideo = $('#set-ytv-video').value.trim();
       saveSettings();
@@ -643,7 +772,7 @@
   function fillSettingsForm() {
     $('#set-twitch').value = settings.twitch || '';
     $('#set-tiktok').value = settings.tiktok || '';
-    $('#set-yt-key').value = settings.ytKey || '';
+    $('#set-tiktok-key').value = settings.tiktokApiKey || '';
     $('#set-yt-video').value = settings.ytVideo || '';
     $('#set-ytv-video').value = settings.ytvVideo || '';
     $('#set-theme').value = settings.theme;
@@ -654,6 +783,10 @@
     $('#set-color-youtube').value = settings.colorYoutube;
     $('#set-badges').checked = settings.badges;
     $('#set-timestamps').checked = settings.timestamps;
+    $('#set-notify-all').checked = settings.notifyAllMessages !== false;
+    $('#set-notify-likes').checked = settings.notifyLikes !== false;
+    $('#set-notify-overlay').checked = !!settings.notifyOverlay;
+    $('#set-show-extras').checked = !!settings.showExtras;
     $('#alert-volume').value = settings.alertVolume;
     $('#alert-sound').checked = settings.alertSound;
     $('#alert-tts').checked = settings.tts;
@@ -669,9 +802,24 @@
     $('#cmd-custom').value = settings.commands.custom || '';
   }
 
+  // ---------- Дополнительно: скрыто по умолчанию (v0.3.0 — чистый мультичат) ----------
+  function applyExtrasVisibility() {
+    const show = !!settings.showExtras;
+    const btn = document.querySelector('.tabs button[data-tab="extras"]');
+    const tab = $('#tab-extras');
+    if (btn) btn.style.display = show ? '' : 'none';
+    if (tab && !show) {
+      tab.classList.remove('active');
+      if (document.querySelector('.tabs button.active') === btn) {
+        const chatBtn = document.querySelector('.tabs button[data-tab="chat"]');
+        if (chatBtn) { chatBtn.classList.add('active'); $('#tab-chat').classList.add('active'); }
+      }
+    }
+  }
+
   // ---------- Старт ----------
-  applyTheme(); fillSettingsForm(); bindUI(); makeDraggable();
-  renderChat(); renderAlerts(); renderPoll(); renderRoulette(); renderViewers(); renderGoal(); renderQueue(); renderMoments(); renderPinned(); renderStats(); renderOverlayEditor(); syncOverlay();
+  applyTheme(); fillSettingsForm(); bindUI(); makeDraggable(); applyExtrasVisibility();
+  renderChat(); renderAlerts(); renderNotifications(); renderPoll(); renderRoulette(); renderViewers(); renderGoal(); renderQueue(); renderMoments(); renderPinned(); renderStats(); renderOverlayEditor(); syncOverlay();
   setInterval(renderStats, 1000);
   setInterval(pollPhoneActions, 3000);
   setInterval(refreshCamStatus, 5000);

@@ -18,6 +18,7 @@
   .badge.youtube { background: #ff0000; } .badge.youtubeVertical { background: #ff4e45; }
   .nick { font-weight: 700; }
   .alert { background: rgba(16, 18, 22, .92); border: 1px solid #262b36; border-left: 4px solid #8a7cff; color: #fff; font-weight: 600; border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; animation: pop .3s ease; }
+  .block.notify { background: rgba(16, 18, 22, .92); border: 1px solid #262b36; border-left: 4px solid #fe2c55; border-radius: 10px; padding: 12px 16px; font-weight: 600; animation: pop .3s ease; }
   @keyframes pop { from { transform: scale(.96); opacity: 0; } }
   .poll h2, .roulette h2, .goal h2 { font-size: 1em; margin-bottom: 8px; font-weight: 700; }
   .poll .row { display: flex; justify-content: space-between; padding: 4px 0; }
@@ -32,6 +33,7 @@
 <body>
   <div id="block-chat" class="block chat"></div>
   <div id="block-alerts" class="block alerts"></div>
+  <div id="block-notify" class="block notify hidden"></div>
   <div id="block-poll" class="block poll hidden"><h2 id="poll-q"></h2><div id="poll-opts"></div></div>
   <div id="block-roulette" class="block roulette hidden"><h2>Рулетка</h2><div class="winner" id="roulette-winner"></div><div id="roulette-entries"></div></div>
   <div id="block-goal" class="block goal hidden"><h2 id="goal-label">Цель стрима</h2><div class="num" id="goal-num"></div><div class="bar"><i id="goal-bar"></i></div><div class="pct" id="goal-pct"></div></div>
